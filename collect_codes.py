@@ -13,7 +13,9 @@ from urllib.request import urlopen
 
 MANIFEST = Path(__file__).with_name('redeem-codes.json')
 PRYDWEN = 'https://www.prydwen.gg/wuthering-waves/codes'
-OK_WW = 'https://raw.githubusercontent.com/ok-oldking/ok-wuthering-waves/master/src/task/redeem_codes.py'
+REPOSITORY = 'ok-oldking/ok-wuthering-waves'
+LATEST = f'https://api.github.com/repos/{REPOSITORY}/releases/latest'
+OK_WW = 'offline:redeem_codes.py'
 CODE = re.compile(r'[A-Za-z0-9]{4,64}')
 UTC_DATE = re.compile(r'(\d{1,2}) ([A-Z][a-z]{2}) (\d{4}), (\d{2}):(\d{2}) UTC')
 MONTHS = 'Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec'.split()
@@ -140,10 +142,38 @@ def parse_ok_ww(text):
     return dict.fromkeys((code.upper() for code in codes), parse_expiry(values['EXPIRE_AT']))
 
 
-def candidates(prydwen, ok_ww, known):
+def release_candidates(prydwen, known):
+    release = json.loads(read_source(LATEST, None, 1024 * 1024))
+    if not isinstance(release, dict):
+        raise ValueError('ok-ww: invalid release metadata')
+    tag = release.get('tag_name')
+    if (release.get('draft') is not False or release.get('prerelease') is not False
+            or not release.get('published_at') or not isinstance(tag, str)
+            or not re.fullmatch(r'v[0-9]+\.[0-9]+\.[0-9]+', tag)):
+        raise ValueError('ok-ww: expected a published stable release')
+    path = f'{tag}/src/task/redeem_codes.py'
+    module = read_source(f'https://raw.githubusercontent.com/{REPOSITORY}/{path}', None, 128 * 1024)
+    codes = parse_ok_ww(module)
+    report = candidates(prydwen, codes, known, source=f'https://github.com/{REPOSITORY}/blob/{path}')
+    expiry = next(iter(codes.values()))
+    if expiry is None or expiry <= datetime.now(timezone.utc):
+        return report
+    # Match the published all-server statement immediately above CODES, including its deadline.
+    local = expiry.astimezone(timezone(timedelta(hours=8)))
+    statement = f'They expire {local:%Y-%m-%d %H:%M} UTC+8 on every server.'
+    lines = module.splitlines()
+    if not local.second and any(line.startswith('# ') and line.endswith('. ' + statement)
+                                and following.startswith('CODES = ') for line, following in zip(lines, lines[1:])):
+        for row in report['candidates']:
+            if row['code'] in codes and 'expiryConflict' not in row:
+                row.update(verified=True, regions=['cn', 'global'])
+    return report
+
+
+def candidates(prydwen, ok_ww, known, *, source=OK_WW):
     rows = []
     for code in sorted(prydwen.keys() | ok_ww.keys()):
-        found = {url: listing[code] for url, listing in ((PRYDWEN, prydwen), (OK_WW, ok_ww))
+        found = {url: listing[code] for url, listing in ((PRYDWEN, prydwen), (source, ok_ww))
                  if code in listing}
         dates = {url: dt for url, dt in found.items() if dt is not None}
         row = {'code': code, 'isNew': code not in known, 'regions': [], 'verified': False,
@@ -151,7 +181,7 @@ def candidates(prydwen, ok_ww, known):
         if len(set(dates.values())) > 1:
             row['expiryConflict'] = {url: dt.isoformat() for url, dt in dates.items()}
         elif dates:
-            row['expiresAt'] = (dates.get(OK_WW) or dates[PRYDWEN]).isoformat()
+            row['expiresAt'] = (dates.get(source) or dates[PRYDWEN]).isoformat()
         rows.append(row)
     return {'candidates': rows}
 
@@ -169,6 +199,7 @@ def main(argv=None):
     mode = parser.add_mutually_exclusive_group(required=True)
     mode.add_argument('--check', action='store_true', help='validate the local manifest only')
     mode.add_argument('--fetch', action='store_true', help='download both public sources')
+    mode.add_argument('--release', action='store_true', help='check only the latest stable ok-ww release')
     mode.add_argument('--offline', nargs=2, type=Path, metavar=('PRYDWEN', 'OK_WW'),
                       help='read a page or copied text and an upstream Python file')
     args = parser.parse_args(argv)
@@ -177,10 +208,15 @@ def main(argv=None):
         if args.check:
             print(json.dumps({'valid': True, 'count': len(known)}))
             return 0
-        page, module = args.offline or (None, None)
-        prydwen = parse_prydwen(read_source(PRYDWEN, page, 4 * 1024 * 1024))
-        ok_ww = parse_ok_ww(read_source(OK_WW, module, 128 * 1024))
-        print(json.dumps(candidates(prydwen, ok_ww, known), indent=2))
+        if args.offline:
+            page, module = args.offline
+            prydwen = parse_prydwen(read_source(PRYDWEN, page, 4 * 1024 * 1024))
+            ok_ww = parse_ok_ww(read_source(OK_WW, module, 128 * 1024))
+            report = candidates(prydwen, ok_ww, known)
+        else:
+            prydwen = {} if args.release else parse_prydwen(read_source(PRYDWEN, None, 4 * 1024 * 1024))
+            report = release_candidates(prydwen, known)
+        print(json.dumps(report, indent=2))
         return 0
     except (OSError, HTTPException, ValueError, SyntaxError, RecursionError, OverflowError) as exc:
         print(f'Collection failed: {exc}', file=sys.stderr)

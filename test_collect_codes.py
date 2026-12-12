@@ -91,6 +91,52 @@ class SourceTests(unittest.TestCase):
         self.assertNotIn('expiresAt', common)
 
 
+class ReleaseTests(unittest.TestCase):
+    module = UPSTREAM.replace('2026, 12, 14', '2099, 12, 14').replace(
+        'CODES = ', '# Livestream. They expire 2099-12-14 00:00 UTC+8 on every server.\nCODES = ')
+
+    def collect(self, page='', module=None, **metadata):
+        release = dict(tag_name='v3.8.28', draft=False, prerelease=False, published_at='2026-12-11T22:04:18Z')
+        data = [json.dumps(release | metadata), module or self.module]
+        with patch.object(collector, 'read_source', side_effect=data) as read:
+            report = collector.release_candidates(collector.parse_prydwen(page) if page else {}, set())
+        self.assertEqual(read.call_args_list[0].args[0], collector.LATEST)
+        self.assertIn('/v3.8.28/src/task/redeem_codes.py', read.call_args_list[1].args[0])
+        return {row['code']: row for row in report['candidates']}
+
+    def test_trust_only_published_codes(self):
+        rows = self.collect('OTHER2026 Active')
+        for code in ('NEWFEDERATION', 'CHAPTEROFTHEYEAR', 'MECHREADY'):
+            self.assertTrue(rows[code]['verified'])
+            self.assertEqual(rows[code]['regions'], ['cn', 'global'])
+            self.assertIn('/blob/v3.8.28/', rows[code]['sources'][0])
+        self.assertFalse(rows['OTHER2026']['verified'])
+        self.assertEqual(rows['OTHER2026']['regions'], [])
+
+    def test_release_metadata_required(self):
+        for changes in ({'draft': True}, {'prerelease': True}, {'published_at': None},
+                        {'tag_name': 'master'}, {'tag_name': 'v3.8.28-rc1'}):
+            with self.subTest(changes=changes), self.assertRaises(ValueError):
+                self.collect(**changes)
+
+    def test_unknown_scope_or_expiry_stays_pending(self):
+        for text in (self.module.replace('every server', 'one server'),
+                     self.module.replace('00:00', '01:00'), self.module.replace('2099', '2001'),
+                     self.module.replace('EXPIRE_AT = datetime', 'EXPIRE_AT = None\nunused = datetime')):
+            with self.subTest(module=text):
+                self.assertFalse(any(r['verified'] for r in self.collect(module=text).values()))
+
+    def test_conflict_blocks_only_one_code(self):
+        rows = self.collect(PAGE)
+        self.assertFalse(rows['NEWFEDERATION']['verified'])
+        self.assertIn('expiryConflict', rows['NEWFEDERATION'])
+        self.assertTrue(rows['MECHREADY']['verified'])
+
+    def test_local_copy_cannot_imply_release(self):
+        report = collector.candidates({}, collector.parse_ok_ww(self.module), set())
+        self.assertFalse(any(row['verified'] for row in report['candidates']))
+
+
 class ManifestTests(unittest.TestCase):
     def test_require_explicit_scope_and_expiry(self):
         entry = {'code': 'TESTCODE', 'verified': True, 'regions': ['cn'],

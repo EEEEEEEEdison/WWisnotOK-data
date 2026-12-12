@@ -1,6 +1,8 @@
 # 鸣潮兑换码清单
 
-[redeem-codes.json](redeem-codes.json) 是人工维护的清单。采集命令只把候选写到标准输出，不更新清单，也不操作游戏。初始三个兑换码的适用区服均未确认。
+[redeem-codes.json](redeem-codes.json) 是客户端订阅的清单。采集命令只输出报告，不改写清单，也不操作游戏。
+
+信任 [ok-ww 正式版](https://github.com/ok-oldking/ok-wuthering-waves/releases/latest) 明确收录的兑换码。首批三个码按 [v3.8.28 的全服说明](https://github.com/ok-oldking/ok-wuthering-waves/blob/v3.8.28/src/task/redeem_codes.py) 同时开放给国服和国际服。`verified: true` 表示来源和适用区服通过审核，不代表已在游戏中兑换成功。
 
 ## 在 WWisnotOK 中使用
 
@@ -18,10 +20,13 @@
 | --- | --- |
 | 检查本地清单 | `python collect_codes.py --check` |
 | 离线解析 | `python collect_codes.py --offline prydwen.txt redeem_codes.py` |
+| 仅采集 ok-ww 最新正式版 | `python collect_codes.py --release` |
 | 联网采集 | `python collect_codes.py --fetch` |
 | 运行离线测试 | `python -B -m unittest -v` |
 
-离线解析需要两个 UTF-8 文件。第一个是 [Prydwen](https://www.prydwen.gg/wuthering-waves/codes) 的静态 HTML 或从页面复制的文本，第二个是 [ok-ww 的原始 Python 文件](https://raw.githubusercontent.com/ok-oldking/ok-wuthering-waves/master/src/task/redeem_codes.py)。命令只解析源码中的顶层 `CODES` 和 `EXPIRE_AT`，不导入或执行上游代码。
+联网采集通过 GitHub 查询最新正式版，再按标签读取源码，不使用开发分支。只解析顶层 `CODES`、`EXPIRE_AT` 和区服说明，不导入或执行上游代码。只有正式版明确声明全服适用、声明时间与代码一致、尚未过期且来源间没有时间冲突时，报告才将该码标为 `verified: true`。其他情况需要人工审核。
+
+离线解析需要两个 UTF-8 文件：第一个是 [Prydwen](https://www.prydwen.gg/wuthering-waves/codes) 的静态 HTML 或复制文本，第二个是上游兑换码源码。离线文件无法证明发布来源，报告不自动通过审核。
 
 说明：Prydwen 解析器按以下文本顺序识别兑换码和可选的 UTC 时间。测试使用模拟数据，未验证网站当前的 HTML。页面靠 JavaScript 加载内容或更改排版时，解析可能漏报或误报。
 

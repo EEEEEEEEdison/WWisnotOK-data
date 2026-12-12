@@ -1,0 +1,35 @@
+{
+  "schema": 1,
+  "codes": [
+    {
+      "code": "NEWFEDERATION",
+      "regions": [],
+      "verified": false,
+      "expiresAt": "2026-12-14T00:00:00+08:00",
+      "sources": [
+        "https://github.com/ok-oldking/ok-wuthering-waves/blob/8e52a15069ee1b88dd5a3ae6fe153e63e538a0ef/src/task/redeem_codes.py",
+        "https://www.prydwen.gg/wuthering-waves/codes"
+      ]
+    },
+    {
+      "code": "CHAPTEROFTHEYEAR",
+      "regions": [],
+      "verified": false,
+      "expiresAt": "2026-12-14T00:00:00+08:00",
+      "sources": [
+        "https://github.com/ok-oldking/ok-wuthering-waves/blob/8e52a15069ee1b88dd5a3ae6fe153e63e538a0ef/src/task/redeem_codes.py",
+        "https://www.prydwen.gg/wuthering-waves/codes"
+      ]
+    },
+    {
+      "code": "MECHREADY",
+      "regions": [],
+      "verified": false,
+      "expiresAt": "2026-12-14T00:00:00+08:00",
+      "sources": [
+        "https://github.com/ok-oldking/ok-wuthering-waves/blob/8e52a15069ee1b88dd5a3ae6fe153e63e538a0ef/src/task/redeem_codes.py",
+        "https://www.prydwen.gg/wuthering-waves/codes"
+      ]
+    }
+  ]
+}
